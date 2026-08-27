@@ -1,0 +1,2557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>国际运费计算器</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --ink:#1f2733; --muted:#6b7785;
+    --line:#e3e8ef; --brand:#2563eb; --brand-soft:#eef4ff;
+    --ok:#0f9d58; --warn:#d97706; --danger:#dc2626;
+    --chip:#eef2f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.5;padding:24px}
+  .wrap{max-width:860px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:680px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;
+    box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600}
+  input[type=number],input[type=text]{width:100%;padding:10px 12px;border:1px solid var(--line);
+    border-radius:8px;font-size:15px;color:var(--ink);background:#fff}
+  input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+  .row2{display:flex;gap:10px}
+  .row2>div{flex:1}
+  .ac{position:relative}
+  .dd{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#fff;border:1px solid var(--line);
+    border-radius:8px;max-height:260px;overflow:auto;z-index:20;box-shadow:0 8px 24px rgba(16,24,40,.12);display:none}
+  .dd.show{display:block}
+  .opt{padding:9px 12px;cursor:pointer;font-size:14px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .opt:hover,.opt.active{background:var(--brand-soft)}
+  .opt .zn{color:var(--muted);font-size:12px;white-space:nowrap}
+  .out h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+  .badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--muted)}
+  .line{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:14px}
+  .line:last-child{border-bottom:none}
+  .line .k{color:var(--muted)}
+  .line .v{font-variant-numeric:tabular-nums;font-weight:600}
+  .total{margin-top:12px;padding:14px;border-radius:10px;background:var(--brand-soft)}
+  .total .cny{font-size:24px;font-weight:700;color:var(--ink)}
+  .total .usd{font-size:15px;color:var(--brand);font-weight:600;margin-top:2px}
+  .note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.7}
+  details{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+  summary{cursor:pointer;font-weight:600;font-size:14px}
+  details p,details li{font-size:13px;color:#3b4654;line-height:1.7}
+  .warn{color:var(--warn)}
+  .err{color:var(--danger);font-size:13px;margin-top:8px}
+  .muted{color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>国际运费计算器</h1>
+  <div class="sub">输入重量并选择国家/地区，自动按分区与附加费规则核算运费（人民币 / 美元）。</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="row2">
+        <div>
+          <label>货物重量（kg）</label>
+          <input type="number" id="weight" min="0" step="0.1" placeholder="如 3.1" value="4.5">
+        </div>
+        <div>
+          <label>燃油附加费率</label>
+          <input type="number" id="fuel" min="0" step="0.001" value="0.385">
+        </div>
+      </div>
+      <div style="height:12px"></div>
+      <div class="ac">
+        <label>国家 / 地区</label>
+        <input type="text" id="country" placeholder="输入或选择，如 China / 美国 / Japan" autocomplete="off">
+        <div class="dd" id="dd"></div>
+      </div>
+      <div style="height:12px"></div>
+      <div class="row2">
+        <div>
+          <label>磁检费（CNY，默认 300）</label>
+          <input type="number" id="mag" min="0" step="1" value="300">
+        </div>
+        <div>
+          <label>汇率 CNY→USD（默认 6.78）</label>
+          <input type="number" id="rate" min="0.01" step="0.01" value="6.78">
+        </div>
+      </div>
+      <div class="muted" id="selInfo" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card out">
+      <h2>运费明细 <span class="badge" id="zoneBadge">—</span></h2>
+      <div id="result">
+        <div class="line"><span class="k">计费重量</span><span class="v" id="rBw">—</span></div>
+        <div class="line"><span class="k">所属区域</span><span class="v" id="rRegion">—</span></div>
+        <div class="line"><span class="k">公斤运费（基础）</span><span class="v" id="rBase">—</span></div>
+        <div class="line"><span class="k">燃油附加费（× <span id="rFuelRate">0.385</span>）</span><span class="v" id="rFuel">—</span></div>
+        <div class="line"><span class="k">磁检费</span><span class="v" id="rMag">—</span></div>
+        <div class="line"><span class="k">地区附加费（<span id="rRegRate">—</span>）</span><span class="v" id="rReg">—</span></div>
+        <div class="total">
+          <div class="cny" id="rCny">—</div>
+          <div class="usd" id="rUsd">—</div>
+        </div>
+        <div class="err" id="err"></div>
+      </div>
+    </div>
+  </div>
+
+  <details>
+    <summary>计费规则与说明</summary>
+    <ul>
+      <li><b>计费重量规整：</b>按 0.5kg 向上取整。例：3.1kg→3.5kg；3.6kg→4.0kg。</li>
+      <li><b>基础公斤运费（来自表格 Sheet1）：</b>0.5–20.5kg 按“整票总价”查表；≥21kg 按对应重量区间的“每公斤单价 × 计费重量”计算。</li>
+      <li><b>燃油附加费：</b>基础公斤运费 × 燃油附加费率（默认 0.385）。</li>
+      <li><b>磁检费：</b>固定 300 元（可改）。</li>
+      <li><b>地区附加费（按计费重量 × 每公斤）：</b>美国 4 元；欧洲及以色列 8 元；中东·印度次大陆·非洲 11.2 元；其他地区 0 元。</li>
+      <li><b>分区来源：</b>国家/地区→分区取自表格 Sheet2（采用 IP 列，与 IPE 一致；IE 为子集）。</li>
+      <li class="warn"><b>需注意：</b>“中东·印度次大陆·非洲”归类按地理口径（含中亚的哈萨克斯坦/吉尔吉斯斯坦/乌兹别克斯坦/蒙古归为“其他地区＝0”）；若贵司对中亚另有标准，可告知调整。10,000–99,999kg 区间表格数值显著高于前一区间，已按“每公斤单价”口径处理，如与实际不符请核对。</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+const DATA = {
+ "zones": [
+  "1",
+  "2",
+  "A",
+  "B",
+  "D",
+  "E",
+  "F",
+  "G",
+  "H",
+  "K",
+  "M",
+  "N",
+  "O",
+  "P",
+  "Q",
+  "R",
+  "S",
+  "T",
+  "U",
+  "V",
+  "X",
+  "Y",
+  "Z"
+ ],
+ "exactWeights": {
+  "0.5": {
+   "1": 153.95,
+   "2": 149.24,
+   "A": 78.67,
+   "B": 100.46,
+   "D": 123.3,
+   "E": 124.01,
+   "F": 186.0,
+   "G": 210.87,
+   "H": 137.89,
+   "K": 162.78,
+   "M": 186.0,
+   "N": 135.65,
+   "O": 94.26,
+   "P": 85.39,
+   "Q": 63.07,
+   "R": 75.55,
+   "S": 80.57,
+   "T": 127.45,
+   "U": 145.23,
+   "V": 64.37,
+   "X": 72.51,
+   "Y": 78.79,
+   "Z": 67.48
+  },
+  "1.0": {
+   "1": 162.92,
+   "2": 165.15,
+   "A": 79.1,
+   "B": 103.37,
+   "D": 135.54,
+   "E": 124.8,
+   "F": 196.54,
+   "G": 213.57,
+   "H": 162.16,
+   "K": 167.81,
+   "M": 186.2,
+   "N": 145.88,
+   "O": 94.47,
+   "P": 113.18,
+   "Q": 77.05,
+   "R": 87.16,
+   "S": 98.92,
+   "T": 132.05,
+   "U": 146.26,
+   "V": 71.36,
+   "X": 104.7,
+   "Y": 103.73,
+   "Z": 88.75
+  },
+  "1.5": {
+   "1": 201.75,
+   "2": 204.19,
+   "A": 93.61,
+   "B": 122.91,
+   "D": 161.41,
+   "E": 156.63,
+   "F": 237.91,
+   "G": 257.66,
+   "H": 197.23,
+   "K": 203.14,
+   "M": 225.4,
+   "N": 180.37,
+   "O": 114.36,
+   "P": 138.48,
+   "Q": 91.62,
+   "R": 103.64,
+   "S": 117.79,
+   "T": 157.25,
+   "U": 183.56,
+   "V": 84.46,
+   "X": 124.5,
+   "Y": 123.34,
+   "Z": 105.53
+  },
+  "2.0": {
+   "1": 240.59,
+   "2": 243.22,
+   "A": 108.13,
+   "B": 142.46,
+   "D": 187.27,
+   "E": 188.46,
+   "F": 279.29,
+   "G": 301.76,
+   "H": 232.3,
+   "K": 238.46,
+   "M": 264.6,
+   "N": 214.85,
+   "O": 134.24,
+   "P": 163.78,
+   "Q": 106.19,
+   "R": 120.12,
+   "S": 136.67,
+   "T": 182.45,
+   "U": 220.86,
+   "V": 97.55,
+   "X": 144.3,
+   "Y": 142.96,
+   "Z": 122.31
+  },
+  "2.5": {
+   "1": 279.42,
+   "2": 282.26,
+   "A": 122.65,
+   "B": 162.01,
+   "D": 213.14,
+   "E": 220.29,
+   "F": 320.66,
+   "G": 345.85,
+   "H": 267.37,
+   "K": 273.79,
+   "M": 303.8,
+   "N": 249.34,
+   "O": 154.13,
+   "P": 189.08,
+   "Q": 120.76,
+   "R": 136.6,
+   "S": 155.55,
+   "T": 207.65,
+   "U": 258.16,
+   "V": 110.65,
+   "X": 164.1,
+   "Y": 162.57,
+   "Z": 139.09
+  },
+  "3.0": {
+   "1": 280.7,
+   "2": 291.43,
+   "A": 122.42,
+   "B": 162.0,
+   "D": 219.46,
+   "E": 220.66,
+   "F": 323.58,
+   "G": 380.38,
+   "H": 267.45,
+   "K": 278.78,
+   "M": 303.79,
+   "N": 274.25,
+   "O": 154.16,
+   "P": 188.76,
+   "Q": 120.78,
+   "R": 136.56,
+   "S": 155.62,
+   "T": 216.19,
+   "U": 258.65,
+   "V": 110.41,
+   "X": 164.07,
+   "Y": 162.54,
+   "Z": 139.09
+  },
+  "3.5": {
+   "1": 317.86,
+   "2": 329.82,
+   "A": 135.2,
+   "B": 179.6,
+   "D": 243.0,
+   "E": 245.76,
+   "F": 363.19,
+   "G": 425.3,
+   "H": 298.59,
+   "K": 312.92,
+   "M": 340.99,
+   "N": 310.38,
+   "O": 173.03,
+   "P": 208.37,
+   "Q": 133.9,
+   "R": 151.4,
+   "S": 172.31,
+   "T": 239.39,
+   "U": 288.06,
+   "V": 121.94,
+   "X": 181.9,
+   "Y": 180.2,
+   "Z": 154.2
+  },
+  "4.0": {
+   "1": 355.01,
+   "2": 368.21,
+   "A": 147.99,
+   "B": 197.2,
+   "D": 266.55,
+   "E": 270.86,
+   "F": 402.81,
+   "G": 470.23,
+   "H": 329.74,
+   "K": 347.05,
+   "M": 378.18,
+   "N": 346.51,
+   "O": 191.91,
+   "P": 227.97,
+   "Q": 147.02,
+   "R": 166.24,
+   "S": 189.01,
+   "T": 262.58,
+   "U": 317.48,
+   "V": 133.47,
+   "X": 199.73,
+   "Y": 197.86,
+   "Z": 169.31
+  },
+  "4.5": {
+   "1": 392.16,
+   "2": 406.6,
+   "A": 160.77,
+   "B": 214.8,
+   "D": 290.09,
+   "E": 295.95,
+   "F": 442.43,
+   "G": 515.16,
+   "H": 360.88,
+   "K": 381.18,
+   "M": 415.38,
+   "N": 382.63,
+   "O": 210.78,
+   "P": 247.57,
+   "Q": 160.14,
+   "R": 181.07,
+   "S": 205.7,
+   "T": 285.78,
+   "U": 346.9,
+   "V": 145.0,
+   "X": 217.55,
+   "Y": 215.52,
+   "Z": 184.42
+  },
+  "5.0": {
+   "1": 429.31,
+   "2": 444.99,
+   "A": 173.56,
+   "B": 232.4,
+   "D": 313.64,
+   "E": 321.05,
+   "F": 482.04,
+   "G": 560.09,
+   "H": 392.03,
+   "K": 415.32,
+   "M": 452.57,
+   "N": 418.76,
+   "O": 229.66,
+   "P": 267.18,
+   "Q": 173.27,
+   "R": 195.91,
+   "S": 222.4,
+   "T": 308.97,
+   "U": 376.31,
+   "V": 156.53,
+   "X": 235.38,
+   "Y": 233.18,
+   "Z": 199.53
+  },
+  "5.5": {
+   "1": 432.18,
+   "2": 447.89,
+   "A": 173.78,
+   "B": 232.8,
+   "D": 319.19,
+   "E": 321.3,
+   "F": 490.37,
+   "G": 562.23,
+   "H": 392.18,
+   "K": 423.33,
+   "M": 458.21,
+   "N": 444.93,
+   "O": 229.9,
+   "P": 267.48,
+   "Q": 174.04,
+   "R": 196.27,
+   "S": 222.72,
+   "T": 309.31,
+   "U": 376.73,
+   "V": 156.73,
+   "X": 235.71,
+   "Y": 235.85,
+   "Z": 199.88
+  },
+  "6.0": {
+   "1": 466.25,
+   "2": 483.1,
+   "A": 185.03,
+   "B": 248.72,
+   "D": 341.48,
+   "E": 343.31,
+   "F": 525.01,
+   "G": 602.49,
+   "H": 418.36,
+   "K": 453.23,
+   "M": 490.58,
+   "N": 479.9,
+   "O": 246.14,
+   "P": 285.77,
+   "Q": 185.95,
+   "R": 209.69,
+   "S": 238.28,
+   "T": 330.91,
+   "U": 402.54,
+   "V": 166.87,
+   "X": 251.83,
+   "Y": 251.98,
+   "Z": 213.55
+  },
+  "6.5": {
+   "1": 500.32,
+   "2": 518.3,
+   "A": 196.27,
+   "B": 264.64,
+   "D": 363.77,
+   "E": 365.32,
+   "F": 559.65,
+   "G": 642.75,
+   "H": 444.54,
+   "K": 483.14,
+   "M": 522.95,
+   "N": 514.88,
+   "O": 262.38,
+   "P": 304.05,
+   "Q": 197.85,
+   "R": 223.11,
+   "S": 253.83,
+   "T": 352.51,
+   "U": 428.35,
+   "V": 177.02,
+   "X": 267.96,
+   "Y": 268.11,
+   "Z": 227.22
+  },
+  "7.0": {
+   "1": 534.39,
+   "2": 553.51,
+   "A": 207.52,
+   "B": 280.56,
+   "D": 386.06,
+   "E": 387.33,
+   "F": 594.29,
+   "G": 683.01,
+   "H": 470.72,
+   "K": 513.04,
+   "M": 555.31,
+   "N": 549.86,
+   "O": 278.62,
+   "P": 322.33,
+   "Q": 209.75,
+   "R": 236.54,
+   "S": 269.38,
+   "T": 374.1,
+   "U": 454.15,
+   "V": 187.16,
+   "X": 284.08,
+   "Y": 284.25,
+   "Z": 240.89
+  },
+  "7.5": {
+   "1": 568.46,
+   "2": 588.72,
+   "A": 218.77,
+   "B": 296.48,
+   "D": 408.35,
+   "E": 409.33,
+   "F": 628.93,
+   "G": 723.27,
+   "H": 496.91,
+   "K": 542.94,
+   "M": 587.68,
+   "N": 584.83,
+   "O": 294.86,
+   "P": 340.62,
+   "Q": 221.66,
+   "R": 249.96,
+   "S": 284.94,
+   "T": 395.7,
+   "U": 479.96,
+   "V": 197.3,
+   "X": 300.2,
+   "Y": 300.38,
+   "Z": 254.56
+  },
+  "8.0": {
+   "1": 602.53,
+   "2": 623.93,
+   "A": 230.02,
+   "B": 312.41,
+   "D": 430.64,
+   "E": 431.34,
+   "F": 663.57,
+   "G": 763.53,
+   "H": 523.09,
+   "K": 572.85,
+   "M": 620.05,
+   "N": 619.81,
+   "O": 311.1,
+   "P": 358.9,
+   "Q": 233.56,
+   "R": 263.38,
+   "S": 300.49,
+   "T": 417.3,
+   "U": 505.76,
+   "V": 207.44,
+   "X": 316.32,
+   "Y": 316.51,
+   "Z": 268.23
+  },
+  "8.5": {
+   "1": 636.6,
+   "2": 659.14,
+   "A": 241.26,
+   "B": 328.33,
+   "D": 452.93,
+   "E": 453.35,
+   "F": 698.21,
+   "G": 803.79,
+   "H": 549.27,
+   "K": 602.75,
+   "M": 652.42,
+   "N": 654.79,
+   "O": 327.34,
+   "P": 377.19,
+   "Q": 245.46,
+   "R": 276.81,
+   "S": 316.04,
+   "T": 438.9,
+   "U": 531.57,
+   "V": 217.59,
+   "X": 332.44,
+   "Y": 332.64,
+   "Z": 281.9
+  },
+  "9.0": {
+   "1": 670.67,
+   "2": 694.35,
+   "A": 252.51,
+   "B": 344.25,
+   "D": 475.21,
+   "E": 475.36,
+   "F": 732.85,
+   "G": 844.05,
+   "H": 575.45,
+   "K": 632.66,
+   "M": 684.79,
+   "N": 689.76,
+   "O": 343.58,
+   "P": 395.47,
+   "Q": 257.37,
+   "R": 290.23,
+   "S": 331.6,
+   "T": 460.5,
+   "U": 557.38,
+   "V": 227.73,
+   "X": 348.56,
+   "Y": 348.77,
+   "Z": 295.57
+  },
+  "9.5": {
+   "1": 704.73,
+   "2": 729.56,
+   "A": 263.76,
+   "B": 360.17,
+   "D": 497.5,
+   "E": 497.37,
+   "F": 767.49,
+   "G": 884.31,
+   "H": 601.63,
+   "K": 662.56,
+   "M": 717.15,
+   "N": 724.74,
+   "O": 359.82,
+   "P": 413.76,
+   "Q": 269.27,
+   "R": 303.65,
+   "S": 347.15,
+   "T": 482.1,
+   "U": 583.18,
+   "V": 237.87,
+   "X": 364.69,
+   "Y": 364.9,
+   "Z": 309.24
+  },
+  "10.0": {
+   "1": 738.8,
+   "2": 764.77,
+   "A": 275.0,
+   "B": 376.09,
+   "D": 519.79,
+   "E": 519.38,
+   "F": 802.13,
+   "G": 924.57,
+   "H": 627.82,
+   "K": 692.46,
+   "M": 749.52,
+   "N": 759.72,
+   "O": 376.06,
+   "P": 432.04,
+   "Q": 281.17,
+   "R": 317.08,
+   "S": 362.7,
+   "T": 503.7,
+   "U": 608.99,
+   "V": 248.02,
+   "X": 380.81,
+   "Y": 381.03,
+   "Z": 322.91
+  },
+  "10.5": {
+   "1": 761.72,
+   "2": 766.27,
+   "A": 274.86,
+   "B": 376.01,
+   "D": 535.22,
+   "E": 519.18,
+   "F": 803.28,
+   "G": 934.06,
+   "H": 627.72,
+   "K": 692.76,
+   "M": 749.73,
+   "N": 762.68,
+   "O": 376.0,
+   "P": 431.9,
+   "Q": 288.92,
+   "R": 359.65,
+   "S": 362.68,
+   "T": 504.72,
+   "U": 608.58,
+   "V": 247.85,
+   "X": 380.62,
+   "Y": 380.85,
+   "Z": 322.79
+  },
+  "11.0": {
+   "1": 780.39,
+   "2": 786.05,
+   "A": 281.23,
+   "B": 385.8,
+   "D": 551.84,
+   "E": 533.66,
+   "F": 822.95,
+   "G": 962.83,
+   "H": 643.57,
+   "K": 709.72,
+   "M": 768.08,
+   "N": 782.36,
+   "O": 385.21,
+   "P": 445.06,
+   "Q": 296.45,
+   "R": 369.02,
+   "S": 373.94,
+   "T": 520.4,
+   "U": 625.56,
+   "V": 253.6,
+   "X": 390.53,
+   "Y": 390.77,
+   "Z": 331.2
+  },
+  "11.5": {
+   "1": 799.07,
+   "2": 805.82,
+   "A": 287.61,
+   "B": 395.6,
+   "D": 568.46,
+   "E": 548.14,
+   "F": 842.62,
+   "G": 991.61,
+   "H": 659.41,
+   "K": 726.68,
+   "M": 786.44,
+   "N": 802.05,
+   "O": 394.42,
+   "P": 458.21,
+   "Q": 303.97,
+   "R": 378.39,
+   "S": 385.21,
+   "T": 536.08,
+   "U": 642.54,
+   "V": 259.35,
+   "X": 400.44,
+   "Y": 400.69,
+   "Z": 339.6
+  },
+  "12.0": {
+   "1": 817.74,
+   "2": 825.6,
+   "A": 293.99,
+   "B": 405.39,
+   "D": 585.09,
+   "E": 562.62,
+   "F": 862.29,
+   "G": 1020.39,
+   "H": 675.26,
+   "K": 743.64,
+   "M": 804.8,
+   "N": 821.73,
+   "O": 403.62,
+   "P": 471.37,
+   "Q": 311.49,
+   "R": 387.75,
+   "S": 396.47,
+   "T": 551.76,
+   "U": 659.51,
+   "V": 265.1,
+   "X": 410.36,
+   "Y": 410.61,
+   "Z": 348.01
+  },
+  "12.5": {
+   "1": 836.41,
+   "2": 845.38,
+   "A": 300.36,
+   "B": 415.18,
+   "D": 601.71,
+   "E": 577.11,
+   "F": 881.95,
+   "G": 1049.16,
+   "H": 691.11,
+   "K": 760.61,
+   "M": 823.16,
+   "N": 841.41,
+   "O": 412.83,
+   "P": 484.52,
+   "Q": 319.02,
+   "R": 397.12,
+   "S": 407.74,
+   "T": 567.43,
+   "U": 676.49,
+   "V": 270.85,
+   "X": 420.27,
+   "Y": 420.52,
+   "Z": 356.41
+  },
+  "13.0": {
+   "1": 855.08,
+   "2": 865.15,
+   "A": 306.74,
+   "B": 424.97,
+   "D": 618.34,
+   "E": 591.59,
+   "F": 901.62,
+   "G": 1077.94,
+   "H": 706.96,
+   "K": 777.57,
+   "M": 841.52,
+   "N": 861.1,
+   "O": 422.04,
+   "P": 497.67,
+   "Q": 326.54,
+   "R": 406.48,
+   "S": 419.0,
+   "T": 583.11,
+   "U": 693.47,
+   "V": 276.6,
+   "X": 430.18,
+   "Y": 430.44,
+   "Z": 364.82
+  },
+  "13.5": {
+   "1": 873.76,
+   "2": 884.93,
+   "A": 313.11,
+   "B": 434.76,
+   "D": 634.96,
+   "E": 606.07,
+   "F": 921.29,
+   "G": 1106.72,
+   "H": 722.8,
+   "K": 794.53,
+   "M": 859.87,
+   "N": 880.78,
+   "O": 431.24,
+   "P": 510.83,
+   "Q": 334.07,
+   "R": 415.85,
+   "S": 430.27,
+   "T": 598.79,
+   "U": 710.44,
+   "V": 282.35,
+   "X": 440.09,
+   "Y": 440.36,
+   "Z": 373.23
+  },
+  "14.0": {
+   "1": 892.43,
+   "2": 904.7,
+   "A": 319.49,
+   "B": 444.56,
+   "D": 651.59,
+   "E": 620.55,
+   "F": 940.96,
+   "G": 1135.49,
+   "H": 738.65,
+   "K": 811.5,
+   "M": 878.23,
+   "N": 900.46,
+   "O": 440.45,
+   "P": 523.98,
+   "Q": 341.59,
+   "R": 425.22,
+   "S": 441.53,
+   "T": 614.46,
+   "U": 727.42,
+   "V": 288.1,
+   "X": 450.0,
+   "Y": 450.28,
+   "Z": 381.63
+  },
+  "14.5": {
+   "1": 911.1,
+   "2": 924.48,
+   "A": 325.86,
+   "B": 454.35,
+   "D": 668.21,
+   "E": 635.04,
+   "F": 960.63,
+   "G": 1164.27,
+   "H": 754.5,
+   "K": 828.46,
+   "M": 896.59,
+   "N": 920.15,
+   "O": 449.66,
+   "P": 537.14,
+   "Q": 349.11,
+   "R": 434.58,
+   "S": 452.8,
+   "T": 630.14,
+   "U": 744.4,
+   "V": 293.85,
+   "X": 459.92,
+   "Y": 460.2,
+   "Z": 390.04
+  },
+  "15.0": {
+   "1": 929.77,
+   "2": 944.26,
+   "A": 332.24,
+   "B": 464.14,
+   "D": 684.83,
+   "E": 649.52,
+   "F": 980.3,
+   "G": 1193.05,
+   "H": 770.34,
+   "K": 845.42,
+   "M": 914.95,
+   "N": 939.83,
+   "O": 458.86,
+   "P": 550.29,
+   "Q": 356.64,
+   "R": 443.95,
+   "S": 464.06,
+   "T": 645.82,
+   "U": 761.37,
+   "V": 299.6,
+   "X": 469.83,
+   "Y": 470.11,
+   "Z": 398.44
+  },
+  "15.5": {
+   "1": 948.45,
+   "2": 964.03,
+   "A": 338.62,
+   "B": 473.93,
+   "D": 701.46,
+   "E": 664.0,
+   "F": 999.97,
+   "G": 1221.82,
+   "H": 786.19,
+   "K": 862.39,
+   "M": 933.31,
+   "N": 959.51,
+   "O": 468.07,
+   "P": 563.45,
+   "Q": 364.16,
+   "R": 453.31,
+   "S": 475.33,
+   "T": 661.5,
+   "U": 778.35,
+   "V": 305.35,
+   "X": 479.74,
+   "Y": 480.03,
+   "Z": 406.85
+  },
+  "16.0": {
+   "1": 967.12,
+   "2": 983.81,
+   "A": 344.99,
+   "B": 483.72,
+   "D": 718.08,
+   "E": 678.48,
+   "F": 1019.64,
+   "G": 1250.6,
+   "H": 802.04,
+   "K": 879.35,
+   "M": 951.67,
+   "N": 979.2,
+   "O": 477.28,
+   "P": 576.6,
+   "Q": 371.69,
+   "R": 462.68,
+   "S": 486.59,
+   "T": 677.17,
+   "U": 795.32,
+   "V": 311.1,
+   "X": 489.65,
+   "Y": 489.95,
+   "Z": 415.26
+  },
+  "16.5": {
+   "1": 985.79,
+   "2": 1003.58,
+   "A": 351.37,
+   "B": 493.52,
+   "D": 734.71,
+   "E": 692.97,
+   "F": 1039.31,
+   "G": 1279.38,
+   "H": 817.89,
+   "K": 896.31,
+   "M": 970.02,
+   "N": 998.88,
+   "O": 486.49,
+   "P": 589.76,
+   "Q": 379.21,
+   "R": 472.05,
+   "S": 497.86,
+   "T": 692.85,
+   "U": 812.3,
+   "V": 316.84,
+   "X": 499.56,
+   "Y": 499.87,
+   "Z": 423.66
+  },
+  "17.0": {
+   "1": 1004.46,
+   "2": 1023.36,
+   "A": 357.74,
+   "B": 503.31,
+   "D": 751.33,
+   "E": 707.45,
+   "F": 1058.98,
+   "G": 1308.15,
+   "H": 833.73,
+   "K": 913.28,
+   "M": 988.38,
+   "N": 1018.56,
+   "O": 495.69,
+   "P": 602.91,
+   "Q": 386.73,
+   "R": 481.41,
+   "S": 509.12,
+   "T": 708.53,
+   "U": 829.28,
+   "V": 322.59,
+   "X": 509.48,
+   "Y": 509.79,
+   "Z": 432.07
+  },
+  "17.5": {
+   "1": 1023.14,
+   "2": 1043.14,
+   "A": 364.12,
+   "B": 513.1,
+   "D": 767.96,
+   "E": 721.93,
+   "F": 1078.65,
+   "G": 1336.93,
+   "H": 849.58,
+   "K": 930.24,
+   "M": 1006.74,
+   "N": 1038.25,
+   "O": 504.9,
+   "P": 616.06,
+   "Q": 394.26,
+   "R": 490.78,
+   "S": 520.39,
+   "T": 724.21,
+   "U": 846.25,
+   "V": 328.34,
+   "X": 519.39,
+   "Y": 519.7,
+   "Z": 440.47
+  },
+  "18.0": {
+   "1": 1041.81,
+   "2": 1062.91,
+   "A": 370.49,
+   "B": 522.89,
+   "D": 784.58,
+   "E": 736.41,
+   "F": 1098.32,
+   "G": 1365.71,
+   "H": 865.43,
+   "K": 947.2,
+   "M": 1025.1,
+   "N": 1057.93,
+   "O": 514.11,
+   "P": 629.22,
+   "Q": 401.78,
+   "R": 500.14,
+   "S": 531.65,
+   "T": 739.88,
+   "U": 863.23,
+   "V": 334.09,
+   "X": 529.3,
+   "Y": 529.62,
+   "Z": 448.88
+  },
+  "18.5": {
+   "1": 1060.48,
+   "2": 1082.69,
+   "A": 376.87,
+   "B": 532.68,
+   "D": 801.2,
+   "E": 750.9,
+   "F": 1117.99,
+   "G": 1394.48,
+   "H": 881.28,
+   "K": 964.17,
+   "M": 1043.46,
+   "N": 1077.61,
+   "O": 523.31,
+   "P": 642.37,
+   "Q": 409.31,
+   "R": 509.51,
+   "S": 542.92,
+   "T": 755.56,
+   "U": 880.21,
+   "V": 339.84,
+   "X": 539.21,
+   "Y": 539.54,
+   "Z": 457.29
+  },
+  "19.0": {
+   "1": 1079.15,
+   "2": 1102.46,
+   "A": 383.24,
+   "B": 542.48,
+   "D": 817.83,
+   "E": 765.38,
+   "F": 1137.66,
+   "G": 1423.26,
+   "H": 897.12,
+   "K": 981.13,
+   "M": 1061.81,
+   "N": 1097.3,
+   "O": 532.52,
+   "P": 655.53,
+   "Q": 416.83,
+   "R": 518.88,
+   "S": 554.18,
+   "T": 771.24,
+   "U": 897.18,
+   "V": 345.59,
+   "X": 549.12,
+   "Y": 549.46,
+   "Z": 465.69
+  },
+  "19.5": {
+   "1": 1097.83,
+   "2": 1122.24,
+   "A": 389.62,
+   "B": 552.27,
+   "D": 834.45,
+   "E": 779.86,
+   "F": 1157.33,
+   "G": 1452.04,
+   "H": 912.97,
+   "K": 998.09,
+   "M": 1080.17,
+   "N": 1116.98,
+   "O": 541.73,
+   "P": 668.68,
+   "Q": 424.35,
+   "R": 528.24,
+   "S": 565.45,
+   "T": 786.91,
+   "U": 914.16,
+   "V": 351.34,
+   "X": 559.04,
+   "Y": 559.38,
+   "Z": 474.1
+  },
+  "20.0": {
+   "1": 1116.5,
+   "2": 1142.02,
+   "A": 396.0,
+   "B": 562.06,
+   "D": 851.08,
+   "E": 794.34,
+   "F": 1177.0,
+   "G": 1480.81,
+   "H": 928.82,
+   "K": 1015.06,
+   "M": 1098.53,
+   "N": 1136.66,
+   "O": 550.93,
+   "P": 681.84,
+   "Q": 431.88,
+   "R": 537.61,
+   "S": 576.71,
+   "T": 802.59,
+   "U": 931.14,
+   "V": 357.09,
+   "X": 568.95,
+   "Y": 569.29,
+   "Z": 482.5
+  },
+  "20.5": {
+   "1": 1135.17,
+   "2": 1161.79,
+   "A": 402.37,
+   "B": 571.85,
+   "D": 867.7,
+   "E": 808.83,
+   "F": 1196.67,
+   "G": 1509.59,
+   "H": 944.67,
+   "K": 1032.02,
+   "M": 1116.89,
+   "N": 1156.35,
+   "O": 560.14,
+   "P": 694.99,
+   "Q": 439.4,
+   "R": 546.97,
+   "S": 587.98,
+   "T": 818.27,
+   "U": 948.11,
+   "V": 362.84,
+   "X": 578.86,
+   "Y": 579.21,
+   "Z": 490.91
+  }
+ },
+ "ranges": [
+  {
+   "min": 21.0,
+   "max": 44.0,
+   "rates": {
+    "1": 42.02,
+    "2": 41.41,
+    "A": 15.81,
+    "B": 22.4,
+    "D": 45.55,
+    "E": 41.69,
+    "F": 45.41,
+    "G": 49.92,
+    "H": 45.6,
+    "K": 39.76,
+    "M": 42.35,
+    "N": 45.43,
+    "O": 26.89,
+    "P": 15.47,
+    "Q": 22.02,
+    "R": 26.24,
+    "S": 26.13,
+    "T": 30.17,
+    "U": 45.01,
+    "V": 13.08,
+    "X": 18.03,
+    "Y": 20.14,
+    "Z": 20.77
+   }
+  },
+  {
+   "min": 45.0,
+   "max": 70.0,
+   "rates": {
+    "1": 41.0,
+    "2": 40.27,
+    "A": 15.6,
+    "B": 21.53,
+    "D": 44.49,
+    "E": 40.25,
+    "F": 44.44,
+    "G": 48.97,
+    "H": 44.89,
+    "K": 38.83,
+    "M": 41.33,
+    "N": 44.76,
+    "O": 26.04,
+    "P": 12.97,
+    "Q": 20.31,
+    "R": 25.43,
+    "S": 24.24,
+    "T": 29.45,
+    "U": 43.94,
+    "V": 13.06,
+    "X": 16.35,
+    "Y": 19.21,
+    "Z": 19.67
+   }
+  },
+  {
+   "min": 71.0,
+   "max": 99.0,
+   "rates": {
+    "1": 40.28,
+    "2": 39.48,
+    "A": 14.47,
+    "B": 20.39,
+    "D": 42.25,
+    "E": 40.14,
+    "F": 43.38,
+    "G": 47.58,
+    "H": 43.15,
+    "K": 37.95,
+    "M": 40.08,
+    "N": 43.22,
+    "O": 25.63,
+    "P": 9.52,
+    "Q": 18.58,
+    "R": 25.28,
+    "S": 24.01,
+    "T": 29.46,
+    "U": 42.11,
+    "V": 12.37,
+    "X": 15.21,
+    "Y": 18.25,
+    "Z": 19.54
+   }
+  },
+  {
+   "min": 100.0,
+   "max": 299.0,
+   "rates": {
+    "1": 39.22,
+    "2": 38.52,
+    "A": 14.02,
+    "B": 19.01,
+    "D": 42.51,
+    "E": 38.95,
+    "F": 42.96,
+    "G": 47.27,
+    "H": 42.64,
+    "K": 37.5,
+    "M": 39.62,
+    "N": 42.97,
+    "O": 23.27,
+    "P": 9.38,
+    "Q": 17.52,
+    "R": 20.89,
+    "S": 21.21,
+    "T": 29.65,
+    "U": 41.33,
+    "V": 12.07,
+    "X": 14.64,
+    "Y": 18.15,
+    "Z": 16.75
+   }
+  },
+  {
+   "min": 300.0,
+   "max": 499.0,
+   "rates": {
+    "1": 38.72,
+    "2": 38.15,
+    "A": 13.93,
+    "B": 18.74,
+    "D": 42.44,
+    "E": 38.95,
+    "F": 42.62,
+    "G": 46.45,
+    "H": 42.18,
+    "K": 37.18,
+    "M": 39.27,
+    "N": 42.07,
+    "O": 22.14,
+    "P": 9.41,
+    "Q": 17.34,
+    "R": 19.65,
+    "S": 20.52,
+    "T": 29.41,
+    "U": 40.99,
+    "V": 12.02,
+    "X": 14.51,
+    "Y": 17.93,
+    "Z": 15.29
+   }
+  },
+  {
+   "min": 500.0,
+   "max": 999.0,
+   "rates": {
+    "1": 37.85,
+    "2": 37.74,
+    "A": 13.19,
+    "B": 18.04,
+    "D": 41.49,
+    "E": 38.02,
+    "F": 41.86,
+    "G": 46.46,
+    "H": 41.0,
+    "K": 36.46,
+    "M": 38.46,
+    "N": 42.09,
+    "O": 21.96,
+    "P": 8.31,
+    "Q": 16.89,
+    "R": 18.83,
+    "S": 19.39,
+    "T": 29.55,
+    "U": 39.66,
+    "V": 11.41,
+    "X": 14.12,
+    "Y": 17.63,
+    "Z": 14.94
+   }
+  },
+  {
+   "min": 1000.0,
+   "max": 9999.0,
+   "rates": {
+    "1": 37.86,
+    "2": 37.72,
+    "A": 13.18,
+    "B": 17.5,
+    "D": 41.57,
+    "E": 38.02,
+    "F": 41.88,
+    "G": 46.48,
+    "H": 41.0,
+    "K": 36.47,
+    "M": 38.49,
+    "N": 42.09,
+    "O": 22.02,
+    "P": 8.31,
+    "Q": 16.89,
+    "R": 17.63,
+    "S": 19.43,
+    "T": 29.62,
+    "U": 39.66,
+    "V": 11.41,
+    "X": 14.12,
+    "Y": 17.63,
+    "Z": 14.88
+   }
+  },
+  {
+   "min": 10000.0,
+   "max": 99999.0,
+   "rates": {
+    "1": 221.0,
+    "2": 247.0,
+    "A": 86.0,
+    "B": 152.0,
+    "D": 171.0,
+    "E": 227.0,
+    "F": 237.0,
+    "G": 307.0,
+    "H": 344.0,
+    "K": 237.0,
+    "M": 237.0,
+    "N": 247.0,
+    "O": 237.0,
+    "P": 147.0,
+    "Q": 152.0,
+    "R": 152.0,
+    "S": 171.0,
+    "T": 171.0,
+    "U": 227.0,
+    "V": 86.0,
+    "X": 152.0,
+    "Y": 152.0,
+    "Z": 152.0
+   }
+  }
+ ],
+ "countries": [
+  {
+   "name": "Afghanistan阿富汗",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Albania阿尔巴尼亚",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "Algeria阿尔及利亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "American Samoa美属萨摩亚岛",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Andorra安道尔",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Angola安哥拉",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Anguilla安圭拉",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Antigua & BarbudaAntigua & Barbuda",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Argentina阿根廷",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Armenia亚美尼亚",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "Aruba阿鲁巴",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Australia澳大利亚",
+   "zone": "U",
+   "region": "OTHER"
+  },
+  {
+   "name": "Austria奥地利",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Azerbaijan阿塞拜疆",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "BahamaBahama",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Bahrain巴林",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Bangladesh孟加拉国",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Barbados巴巴多斯",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Belarus白俄罗斯",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "Belgium比利时",
+   "zone": "K",
+   "region": "EU"
+  },
+  {
+   "name": "Belize伯利兹",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Benin贝宁",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Bermuda百慕大",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Bhutan不丹",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Bolivia玻利维亚",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Bonaire博奈尔",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Bosnia-HerzegovinaBosnia-Herzegovina 波斯尼亚和黑塞哥维那",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "Botswana博茨瓦纳",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Brazil巴西",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "British Virgin IslandsBritish Virgin Islands 英属维尔京群岛",
+   "zone": "G",
+   "region": "US"
+  },
+  {
+   "name": "Brunei文莱",
+   "zone": "E",
+   "region": "OTHER"
+  },
+  {
+   "name": "Bulgaria保加利亚",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Burkina Faso布基纳法索",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Burundi布隆迪",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Cambodia柬埔寨",
+   "zone": "E",
+   "region": "OTHER"
+  },
+  {
+   "name": "Cameroon喀麦隆",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Canada加拿大",
+   "zone": "N",
+   "region": "OTHER"
+  },
+  {
+   "name": "Cape Verde佛得角",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Cayman Islands开曼群岛",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Chad乍得",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Chile智利",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Colombia哥伦比亚",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Congo刚果",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Cook Islands库克群岛",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Costa Rica哥斯达黎加",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Croatia克罗地亚",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Curacao库拉索",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Cyprus塞浦路斯",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Czech Republic捷克共和国",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Côte D'ivoire (Ivory Coast)Côte D'ivoire (Ivory Coast)",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Democratic Republic of the Congo刚果民主共和国",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Denmark丹麦",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Djibouti吉布提",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Dominican Republic多米尼加共和国",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Dominica多米尼加",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "East TimorEast Timor",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Ecuador厄瓜多尔",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Egypt埃及",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "El Salvador萨尔瓦多",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Eritrea厄立特里亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Estonia爱沙尼亚",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Ethiopia埃塞俄比亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Faeroe Islands法罗群岛",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Fiji斐济",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Finland芬兰",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "France法国",
+   "zone": "K",
+   "region": "EU"
+  },
+  {
+   "name": "French Guiana法属圭亚纳",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "French Polynesia法属玻利尼西亚",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Gabon加蓬",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Gambia冈比亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Georgia格鲁吉亚",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "Germany德国",
+   "zone": "K",
+   "region": "EU"
+  },
+  {
+   "name": "Ghana加纳",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Gibraltar直布罗陀",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "Greece希腊",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Greenland格陵兰",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "GrenadaGrenada",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "GuadeloupeGuadeloupe",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Guam关岛",
+   "zone": "E",
+   "region": "OTHER"
+  },
+  {
+   "name": "Guatemala危地马拉",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Guinea几内亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Guyana圭亚那",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Haiti海地",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Honduras洪都拉斯",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Hong Kong SAR, China中国香港特别行政区",
+   "zone": "V",
+   "region": "OTHER"
+  },
+  {
+   "name": "Hungary匈牙利",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Iceland冰岛",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "India印度",
+   "zone": "O",
+   "region": "MEIA"
+  },
+  {
+   "name": "Indonesia印度尼西亚",
+   "zone": "T",
+   "region": "OTHER"
+  },
+  {
+   "name": "IraqIraq 伊拉克",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Ireland爱尔兰",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Israel以色列",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Italy意大利",
+   "zone": "K",
+   "region": "EU"
+  },
+  {
+   "name": "Jamaica牙买加",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Japan日本",
+   "zone": "P",
+   "region": "OTHER"
+  },
+  {
+   "name": "Jordan约旦",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Kazakhstan哈萨克斯坦",
+   "zone": "H",
+   "region": "OTHER"
+  },
+  {
+   "name": "Kenya肯尼亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Kiribati基里巴斯",
+   "zone": null,
+   "region": "OTHER"
+  },
+  {
+   "name": "Kuwait科威特",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Kyrgyzstan吉尔吉斯斯坦",
+   "zone": "H",
+   "region": "OTHER"
+  },
+  {
+   "name": "Laos老挝",
+   "zone": "E",
+   "region": "OTHER"
+  },
+  {
+   "name": "Latvia拉脱维亚",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Lebanon黎巴嫩",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Lesotho莱索托",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Liberia利比里亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Libya利比亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Liechtenstein列支敦士登",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Lithuania立陶宛",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Luxembourg卢森堡",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Macau SAR, China中国澳门特别行政区",
+   "zone": "A",
+   "region": "OTHER"
+  },
+  {
+   "name": "Macedonia马其顿",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "Madagascar马达加斯加",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Malawi马拉维",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Malaysia马来西亚",
+   "zone": "Q",
+   "region": "OTHER"
+  },
+  {
+   "name": "Maldives马尔代夫",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Mali马里",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Malta马耳他",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Marshall Islands马绍尔群岛",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Martinique马提尼克",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Mauritania毛里塔尼亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Mauritius毛里求斯",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Mexico墨西哥",
+   "zone": "N",
+   "region": "OTHER"
+  },
+  {
+   "name": "Micronesia密克罗尼西亚",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Monaco摩纳哥",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Mongolia蒙古",
+   "zone": "D",
+   "region": "OTHER"
+  },
+  {
+   "name": "MonserratMonserrat",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "MontenegroMontenegro",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "Morocco摩洛哥",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Mozambique莫桑比克",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Namibia纳米比亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Nepal尼泊尔",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Netherlands AntillesNetherlands Antilles",
+   "zone": "G",
+   "region": "EU"
+  },
+  {
+   "name": "Netherlands荷兰",
+   "zone": "K",
+   "region": "EU"
+  },
+  {
+   "name": "New Caledonia新喀里多尼亚",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "New Zealand新西兰",
+   "zone": "U",
+   "region": "OTHER"
+  },
+  {
+   "name": "Nicaragua尼加拉瓜",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Nigeria尼日利亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Niger尼日尔",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Northern Mariana Islands北马利安群岛",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Norway挪威",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Oman阿曼",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Pakistan巴基斯坦",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Palau帕劳",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Palestine Autonomous巴勒斯坦自治区",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Panama巴拿马",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Papua New Guinea巴布亚新几内亚",
+   "zone": "G",
+   "region": "MEIA"
+  },
+  {
+   "name": "Paraguay巴拉圭",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Peru秘鲁",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "PhillipinesPhillipines",
+   "zone": "S",
+   "region": "OTHER"
+  },
+  {
+   "name": "Poland波兰",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Portugal葡萄牙",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Puerto Rico波多黎各",
+   "zone": "2",
+   "region": "US"
+  },
+  {
+   "name": "Qatar卡塔尔",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Republic of MoldovaRepublic of Moldova",
+   "zone": "H",
+   "region": "EU"
+  },
+  {
+   "name": "Romania罗马尼亚",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Russian FederationRussian Federation",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Rwanda卢旺达",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "RéunionRéunion",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Saint Lucia圣路西亚岛",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Samoa萨摩亚",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Saudi Arabia沙特阿拉伯",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Senegal塞内加尔",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Serbia塞尔维亚",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Seychelles塞舌尔",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Singapore新加坡",
+   "zone": "Y",
+   "region": "OTHER"
+  },
+  {
+   "name": "Slovakia斯洛伐克",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Slovenia斯洛文尼亚",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "South Africa南非",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "South Korea韩国",
+   "zone": "Z",
+   "region": "OTHER"
+  },
+  {
+   "name": "Spain西班牙",
+   "zone": "K",
+   "region": "EU"
+  },
+  {
+   "name": "Sri Lanka斯里兰卡",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "St. Kitts and NevisSt. Kitts and Nevis",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "St. Maarten荷属圣马丁",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "St. Martin法属圣马丁",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "St. Vincent & the Grenadines圣文森特岛和格林纳丁斯",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Suriname苏里南",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Swaziland斯威士兰",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Sweden瑞典",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Switzerland瑞士",
+   "zone": "M",
+   "region": "EU"
+  },
+  {
+   "name": "Syrian Arab Republic叙利亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Taiwan, China中国台湾",
+   "zone": "X",
+   "region": "OTHER"
+  },
+  {
+   "name": "Thailand泰国",
+   "zone": "R",
+   "region": "OTHER"
+  },
+  {
+   "name": "Togo多哥",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "TongaTonga",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Trinidad & Tobago特立尼达和多巴哥",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Tunisia突尼斯",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Turkey土耳其",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "Turks & Caicos IslandsTurks & Caicos Islands 特克斯和凯克斯群岛",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "U.S. (Western Region)美国西部",
+   "zone": "1",
+   "region": "US"
+  },
+  {
+   "name": "U.S. Virgin IslandsU.S. Virgin Islands 美属维尔京群岛",
+   "zone": "G",
+   "region": "US"
+  },
+  {
+   "name": "Uganda乌干达",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Ukraine乌克兰",
+   "zone": "F",
+   "region": "EU"
+  },
+  {
+   "name": "United Arab Emirates阿拉伯联合酋长国",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "United Kingdom (Great Britain)United Kingdom (Great Britain)",
+   "zone": "K",
+   "region": "EU"
+  },
+  {
+   "name": "United Republic of Tanzania坦桑尼亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Uruguay乌拉圭",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "UzbekistanUzbekistan",
+   "zone": "H",
+   "region": "OTHER"
+  },
+  {
+   "name": "Vanuatu瓦努阿图",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Venezuela委内瑞拉",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Vietnam越南",
+   "zone": "B",
+   "region": "OTHER"
+  },
+  {
+   "name": "Wallis & Futuna瓦利斯群岛和富图那群岛",
+   "zone": "G",
+   "region": "OTHER"
+  },
+  {
+   "name": "Yemen也门",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Zambia赞比亚",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "Zimbabwe津巴布韦",
+   "zone": "H",
+   "region": "MEIA"
+  },
+  {
+   "name": "美国其他地区",
+   "zone": "2",
+   "region": "US"
+  }
+ ],
+ "defaultRate": 6.78
+};
+
+const REGION = {
+  US:   {label:"美国", rate:4,    cn:"美国（地区附加费 4 元/kg）"},
+  EU:   {label:"欧洲及以色列", rate:8, cn:"欧洲及以色列（地区附加费 8 元/kg）"},
+  MEIA: {label:"中东·印度次大陆·非洲", rate:11.2, cn:"中东·印度次大陆·非洲（地区附加费 11.2 元/kg）"},
+  OTHER:{label:"其他地区", rate:0, cn:"其他地区（无地区附加费）"}
+};
+
+const $ = id => document.getElementById(id);
+const weightEl=$("weight"), fuelEl=$("fuel"), magEl=$("mag"), rateEl=$("rate"),
+      countryEl=$("country"), dd=$("dd"), selInfo=$("selInfo"), errEl=$("err");
+
+let selected=null, activeIdx=-1;
+
+function roundBilling(w){
+  if(!(w>0)) return null;
+  let bw = Math.ceil(w*2)/2;
+  return Math.round(bw*100)/100;
+}
+function fmt(n){ return (Math.round(n*100)/100).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+function zoneLabel(c){
+  if(!c.zone) return "无分区";
+  return "分区 "+c.zone;
+}
+function renderDropdown(q){
+  const s=(q||"").trim().toLowerCase();
+  const matches=DATA.countries.filter(c=>c.name.toLowerCase().includes(s)).slice(0,60);
+  if(matches.length===0){ dd.innerHTML='<div class="opt" style="color:var(--muted)">无匹配</div>'; dd.classList.add("show"); return; }
+  dd.innerHTML=matches.map((c,i)=>`<div class="opt" data-i="${i}">${c.name}<span class="zn">${zoneLabel(c)} · ${REGION[c.region].label}</span></div>`).join("");
+  activeIdx=-1;
+  dd.querySelectorAll(".opt").forEach((el,i)=>{
+    el.addEventListener("click",()=>{ pick(matches[i]); });
+  });
+  dd.classList.add("show");
+}
+function pick(c){
+  selected=c;
+  countryEl.value=c.name;
+  dd.classList.remove("show");
+  selInfo.textContent = (c.zone? "分区 "+c.zone+" · ":"") + REGION[c.region].cn;
+  compute();
+}
+countryEl.addEventListener("input",()=>{ selected=null; selInfo.textContent=""; renderDropdown(countryEl.value); compute(); });
+countryEl.addEventListener("focus",()=>renderDropdown(countryEl.value));
+countryEl.addEventListener("keydown",e=>{
+  const opts=[...dd.querySelectorAll(".opt")];
+  if(e.key==="ArrowDown"){activeIdx=Math.min(activeIdx+1,opts.length-1);highlight(opts);}
+  else if(e.key==="ArrowUp"){activeIdx=Math.max(activeIdx-1,0);highlight(opts);}
+  else if(e.key==="Enter" && activeIdx>=0){e.preventDefault(); const m=DATA.countries.filter(c=>c.name.toLowerCase().includes(countryEl.value.trim().toLowerCase())).slice(0,60); pick(m[activeIdx]);}
+  else if(e.key==="Escape"){dd.classList.remove("show");}
+});
+function highlight(opts){opts.forEach((o,i)=>o.classList.toggle("active",i===activeIdx)); if(opts[activeIdx]) opts[activeIdx].scrollIntoView({block:"nearest"});}
+document.addEventListener("click",e=>{ if(!e.target.closest(".ac")) dd.classList.remove("show"); });
+
+function getBase(bw, zone){
+  if(bw<=20.5){
+    const key=bw.toFixed(1);
+    const ex=DATA.exactWeights[key];
+    if(!ex || ex[zone]===undefined) return {error:!ex?"该重量无对应整票价":("分区 "+zone+" 无数据")};
+    return {base:ex[zone], perKg:null, type:"整票总价"};
+  }
+  const rs=DATA.ranges;
+  for(let i=0;i<rs.length;i++){
+    const rg=rs[i]; const next=(i+1<rs.length)?rs[i+1].min:Infinity;
+    if(bw>=rg.min && bw<next){
+      if(rg.rates[zone]===undefined) return {error:"分区 "+zone+" 无对应区间价"};
+      return {base:rg.rates[zone]*bw, perKg:rg.rates[zone], type:(rg.min+"–"+rg.max+"kg 区间（每公斤 "+fmt(rg.rates[zone])+" 元）")};
+    }
+  }
+  return {error:"超出重量范围"};
+}
+
+function compute(){
+  errEl.textContent="";
+  const w=parseFloat(weightEl.value);
+  const bw=roundBilling(w);
+  $("rBw").textContent = bw==null? "—" : fmt(bw)+" kg";
+  $("rFuelRate").textContent = (parseFloat(fuelEl.value)||0);
+  if(!selected || !selected.zone){ $("zoneBadge").textContent="—"; resetOut(); if(selected&&!selected.zone) errEl.textContent="该国家/地区在表格中无对应分区，无法计算。"; return; }
+  if(bw==null){ resetOut(); errEl.textContent="请输入有效重量。"; return; }
+  const fuelRate=parseFloat(fuelEl.value)||0;
+  const mag=parseFloat(magEl.value)||0;
+  const exRate=parseFloat(rateEl.value)||1;
+  const reg=REGION[selected.region];
+  $("zoneBadge").textContent="分区 "+selected.zone;
+  $("rRegion").textContent=reg.cn;
+  const g=getBase(bw, selected.zone);
+  if(g.error){ resetOut(); errEl.textContent=g.error; return; }
+  const base=g.base;
+  const fuel=base*fuelRate;
+  const regFee=reg.rate*bw;
+  const total=base+fuel+mag+regFee;
+  const usd=total/exRate;
+  $("rBase").textContent="¥ "+fmt(base)+(g.perKg? "  ("+g.type+")":"  ("+g.type+")");
+  $("rFuel").textContent="¥ "+fmt(fuel);
+  $("rMag").textContent="¥ "+fmt(mag);
+  $("rRegRate").textContent="¥ "+reg.rate+" /kg";
+  $("rReg").textContent="¥ "+fmt(regFee);
+  $("rCny").textContent="¥ "+fmt(total);
+  $("rUsd").textContent="≈ $ "+fmt(usd);
+}
+function resetOut(){
+  ["rBase","rFuel","rMag","rReg","rCny","rUsd"].forEach(id=>$(id).textContent="—");
+  $("rRegion").textContent="—"; $("rRegRate").textContent="—";
+}
+[weightEl,fuelEl,magEl,rateEl].forEach(el=>el.addEventListener("input",compute));
+compute();
+</script>
+</body>
+</html>
