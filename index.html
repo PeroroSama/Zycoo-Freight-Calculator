@@ -77,6 +77,13 @@
         <div class="dd" id="dd"></div>
       </div>
       <div style="height:12px"></div>
+      <div style="height:12px"></div>
+      <label>FedEx 服务类型（需求附加费）</label>
+      <select id="service" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px">
+        <option value="priority" selected>国际优先服务（IP/IPE 等）</option>
+        <option value="economy">国际经济服务（IE 等）</option>
+      </select>
+      <div style="height:12px"></div>
       <div class="row2">
         <div>
           <label>磁检费（CNY，默认 300）</label>
@@ -99,6 +106,7 @@
         <div class="line"><span class="k">燃油附加费（× <span id="rFuelRate">0.385</span>）</span><span class="v" id="rFuel">—</span></div>
         <div class="line"><span class="k">磁检费</span><span class="v" id="rMag">—</span></div>
         <div class="line"><span class="k">地区附加费（<span id="rRegRate">—</span>）</span><span class="v" id="rReg">—</span></div>
+        <div class="line"><span class="k">FedEx 需求附加费（<span id="rDemRate">—</span>）</span><span class="v" id="rDem">—</span></div>
         <div class="total">
           <div class="cny" id="rCny">—</div>
           <div class="usd" id="rUsd">—</div>
@@ -116,6 +124,7 @@
       <li><b>燃油附加费：</b>基础公斤运费 × 燃油附加费率（默认 0.385）。</li>
       <li><b>磁检费：</b>固定 300 元（可改）。</li>
       <li><b>地区附加费（按计费重量 × 每公斤）：</b>美国 4 元；欧洲及以色列 8 元；中东·印度次大陆·非洲 11.2 元；其他地区 0 元。</li>
+      <li><b>FedEx 需求附加费（2026-12-28 起，中国大陆出口，按计费重量 × 每公斤，每票最低 1.80 元）：</b>澳大利亚/斐济/新西兰 3.5 元；关岛/日本 2.1 元；马来西亚及亚洲其他地区 1.3 元；越南 0 元；美国和波多黎各/加拿大优先 13.9 元、经济 8.4 元；墨西哥/拉丁美洲和加勒比地区优先 17.4 元、经济 11.8 元；以色列/欧洲 12.5 元；印度 1.1 元；MEISA 第1组 11.2 元、第2组 17.4 元。未列地区按 0 元。</li>
       <li><b>分区来源：</b>国家/地区→分区取自表格 Sheet2（采用 IP 列，与 IPE 一致；IE 为子集）。</li>
       <li class="warn"><b>需注意：</b>“中东·印度次大陆·非洲”归类按地理口径（含中亚的哈萨克斯坦/吉尔吉斯斯坦/乌兹别克斯坦/蒙古归为“其他地区＝0”）；若贵司对中亚另有标准，可告知调整。10,000–99,999kg 区间表格数值显著高于前一区间，已按“每公斤单价”口径处理，如与实际不符请核对。</li>
     </ul>
@@ -2454,7 +2463,7 @@ const REGION = {
 
 const $ = id => document.getElementById(id);
 const weightEl=$("weight"), fuelEl=$("fuel"), magEl=$("mag"), rateEl=$("rate"),
-      countryEl=$("country"), dd=$("dd"), selInfo=$("selInfo"), errEl=$("err");
+      countryEl=$("country"), serviceEl=$("service"), dd=$("dd"), selInfo=$("selInfo"), errEl=$("err");
 
 let selected=null, activeIdx=-1;
 
@@ -2517,6 +2526,32 @@ function getBase(bw, zone){
   return {error:"超出重量范围"};
 }
 
+
+const DEMAND_SETS={
+ aus:["Australia","Fiji","New Zealand"],
+ guamJapan:["Guam","Japan"],
+ asia:["American Samoa","Brunei","Cambodia","Cook Islands","East Timor","French Polynesia","Hong Kong","Indonesia","Laos","Macau","Marshall Islands","Micronesia","Mongolia","New Caledonia","Northern Mariana","Palau","Papua New Guinea","Phillipines","Samoa","Singapore","South Korea","Taiwan","Thailand","Tonga","Vanuatu","Wallis"],
+ lac:["Anguilla","Antigua","Argentina","Aruba","Bahama","Barbados","Belize","Bermuda","Bolivia","Bonaire","Brazil","British Virgin","Cayman","Chile","Colombia","Costa Rica","Curacao","Dominica","Dominican Republic","Ecuador","El Salvador","French Guiana","Grenada","Guadeloupe","Guatemala","Guyana","Haiti","Honduras","Jamaica","Martinique","Monserrat","Netherlands Antilles","Nicaragua","Panama","Paraguay","Peru","Saint Lucia","St. Kitts","St. Maarten","St. Martin","St. Vincent","Suriname","Trinidad","Turks","U.S. Virgin","Uruguay","Venezuela"],
+ meisa1:["Afghanistan","Bahrain","Bangladesh","Bhutan","Egypt","Jordan","Kuwait","Kyrgyzstan","Maldives","Nepal","Oman","Palestine","Saudi Arabia","Sri Lanka","United Arab Emirates","Uzbekistan"],
+ meisa2:["Algeria","Angola","Benin","Botswana","Burkina Faso","Burundi","Cameroon","Cape Verde","Chad","Congo","Democratic Republic of the Congo","Djibouti","Equatorial Guinea","Eritrea","Ethiopia","Gabon","Gambia","Ghana","Guinea","Iraq","Côte","Kenya","Lesotho","Liberia","Libya","Madagascar","Malawi","Mali","Mauritania","Mauritius","Morocco","Mozambique","Namibia","Nigeria","Niger","Pakistan","Qatar","Réunion","Rwanda","Senegal","Seychelles","South Africa","Swaziland","Tanzania","Togo","Tunisia","Uganda","Yemen","Zambia","Zimbabwe"]
+};
+function inSet(c,set){return set.some(x=>c.name.startsWith(x));}
+function demandRate(c){
+ const pri=serviceEl.value!=="economy";
+ if(inSet(c,DEMAND_SETS.aus)) return 3.5;
+ if(inSet(c,DEMAND_SETS.guamJapan)) return 2.1;
+ if(c.name.startsWith("Malaysia")) return 1.3;
+ if(c.name.startsWith("Vietnam")) return 0;
+ if(c.name.startsWith("U.S.")||c.name.startsWith("Puerto Rico")||c.name==="美国其他地区"||c.name.startsWith("Canada")) return pri?13.9:8.4;
+ if(c.name.startsWith("Mexico")||inSet(c,DEMAND_SETS.lac)) return pri?17.4:11.8;
+ if(c.name.startsWith("Israel")||c.region==="EU") return 12.5;
+ if(c.name.startsWith("India")) return 1.1;
+ if(inSet(c,DEMAND_SETS.meisa1)) return 11.2;
+ if(inSet(c,DEMAND_SETS.meisa2)) return 17.4;
+ if(inSet(c,DEMAND_SETS.asia)) return 1.3;
+ return 0;
+}
+
 function compute(){
   errEl.textContent="";
   const w=parseFloat(weightEl.value);
@@ -2536,21 +2571,25 @@ function compute(){
   const base=g.base;
   const fuel=base*fuelRate;
   const regFee=reg.rate*bw;
-  const total=base+fuel+mag+regFee;
+  const demRate=demandRate(selected);
+  const demFee=demRate>0?Math.max(demRate*bw,1.8):0;
+  const total=base+fuel+mag+regFee+demFee;
   const usd=total/exRate;
   $("rBase").textContent="¥ "+fmt(base)+(g.perKg? "  ("+g.type+")":"  ("+g.type+")");
   $("rFuel").textContent="¥ "+fmt(fuel);
   $("rMag").textContent="¥ "+fmt(mag);
   $("rRegRate").textContent="¥ "+reg.rate+" /kg";
   $("rReg").textContent="¥ "+fmt(regFee);
+  $("rDemRate").textContent="¥ "+demRate+" /kg";
+  $("rDem").textContent="¥ "+fmt(demFee);
   $("rCny").textContent="¥ "+fmt(total);
   $("rUsd").textContent="≈ $ "+fmt(usd);
 }
 function resetOut(){
-  ["rBase","rFuel","rMag","rReg","rCny","rUsd"].forEach(id=>$(id).textContent="—");
-  $("rRegion").textContent="—"; $("rRegRate").textContent="—";
+  ["rBase","rFuel","rMag","rReg","rDem","rCny","rUsd"].forEach(id=>$(id).textContent="—");
+  $("rRegion").textContent="—"; $("rRegRate").textContent="—"; $("rDemRate").textContent="—";
 }
-[weightEl,fuelEl,magEl,rateEl].forEach(el=>el.addEventListener("input",compute));
+[weightEl,fuelEl,magEl,rateEl,serviceEl].forEach(el=>el.addEventListener("input",compute));
 compute();
 </script>
 </body>
