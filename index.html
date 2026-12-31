@@ -106,8 +106,7 @@
         <div class="line"><span class="k">公斤运费（基础）</span><span class="v" id="rBase">—</span></div>
         <div class="line"><span class="k">燃油附加费（× <span id="rFuelRate">0.385</span>）</span><span class="v" id="rFuel">—</span></div>
         <div class="line"><span class="k">磁检费</span><span class="v" id="rMag">—</span></div>
-        <div class="line"><span class="k">地区附加费（<span id="rRegRate">—</span>）</span><span class="v" id="rReg">—</span></div>
-        <div class="line"><span class="k">FedEx 需求附加费（<span id="rDemRate">—</span>）</span><span class="v" id="rDem">—</span></div>
+        <div class="line"><span class="k">地区附加费（<span id="rDemRate">—</span>）</span><span class="v" id="rDem">—</span></div>
         <div class="total">
           <div class="cny" id="rCny">—</div>
           <div class="usd" id="rUsd">—</div>
@@ -124,8 +123,7 @@
       <li><b>基础公斤运费（FedEx 2026 价目，IPE/IP/IE 三套包裹价）：</b>0.5–20.5kg 按“整票总价”查表；≥21kg 按对应重量区间的“每公斤单价 × 计费重量”计算。</li>
       <li><b>燃油附加费：</b>基础公斤运费 × 燃油附加费率（默认 0.385）。</li>
       <li><b>磁检费：</b>固定 300 元（可改）。</li>
-      <li><b>地区附加费（按计费重量 × 每公斤）：</b>美国 4 元；欧洲及以色列 8 元；中东·印度次大陆·非洲 11.2 元；其他地区 0 元。</li>
-      <li><b>FedEx 需求附加费（2026-12-28 起，中国大陆出口，按计费重量 × 每公斤，每票最低 1.80 元）：</b>澳大利亚/斐济/新西兰 3.5 元；关岛/日本 2.1 元；马来西亚及亚洲其他地区 1.3 元；越南 0 元；美国和波多黎各/加拿大优先 13.9 元、经济 8.4 元；墨西哥/拉丁美洲和加勒比地区优先 17.4 元、经济 11.8 元；以色列/欧洲 12.5 元；印度 1.1 元；MEISA 第1组 11.2 元、第2组 17.4 元。未列地区按 0 元。</li>
+      <li><b>地区附加费（FedEx 需求附加费，2026-12-28 起，中国大陆出口，按计费重量 × 每公斤，每票最低 1.80 元）：</b>澳大利亚/斐济/新西兰 3.5 元；关岛/日本 2.1 元；马来西亚及亚洲其他地区 1.3 元；越南 0 元；美国和波多黎各/加拿大优先 13.9 元、经济 8.4 元；墨西哥/拉丁美洲和加勒比地区优先 17.4 元、经济 11.8 元；以色列/欧洲 12.5 元；印度 1.1 元；MEISA 第1组 11.2 元、第2组 17.4 元。未列地区按 0 元。</li>
       <li><b>分区来源：</b>国家/地区→分区按所选 IPE/IP/IE 服务取自 FedEx 2026 分区表；IE 无分区的国家不可用 IE 计算。</li>
       <li class="warn"><b>需注意：</b>“中东·印度次大陆·非洲”归类按地理口径（含中亚的哈萨克斯坦/吉尔吉斯斯坦/乌兹别克斯坦/蒙古归为“其他地区＝0”）；若贵司对中亚另有标准，可告知调整。10,000–99,999kg 区间表格数值显著高于前一区间，已按“每公斤单价”口径处理，如与实际不符请核对。</li>
     </ul>
@@ -7219,10 +7217,10 @@ const DATA = {
 };
 
 const REGION = {
-  US:   {label:"美国", rate:4,    cn:"美国（地区附加费 4 元/kg）"},
-  EU:   {label:"欧洲及以色列", rate:8, cn:"欧洲及以色列（地区附加费 8 元/kg）"},
-  MEIA: {label:"中东·印度次大陆·非洲", rate:11.2, cn:"中东·印度次大陆·非洲（地区附加费 11.2 元/kg）"},
-  OTHER:{label:"其他地区", rate:0, cn:"其他地区（无地区附加费）"}
+  US:   {label:"美国", rate:4,    cn:"美国"},
+  EU:   {label:"欧洲及以色列", rate:8, cn:"欧洲及以色列"},
+  MEIA: {label:"中东·印度次大陆·非洲", rate:11.2, cn:"中东·印度次大陆·非洲"},
+  OTHER:{label:"其他地区", rate:0, cn:"其他地区"}
 };
 
 const $ = id => document.getElementById(id);
@@ -7333,24 +7331,21 @@ function compute(){
   if(g.error){ resetOut(); errEl.textContent=g.error; return; }
   const base=g.base;
   const fuel=base*fuelRate;
-  const regFee=reg.rate*bw;
   const demRate=demandRate(selected);
   const demFee=demRate>0?Math.max(demRate*bw,1.8):0;
-  const total=base+fuel+mag+regFee+demFee;
+  const total=base+fuel+mag+demFee;
   const usd=total/exRate;
   $("rBase").textContent="¥ "+fmt(base)+(g.perKg? "  ("+g.type+")":"  ("+g.type+")");
   $("rFuel").textContent="¥ "+fmt(fuel);
   $("rMag").textContent="¥ "+fmt(mag);
-  $("rRegRate").textContent="¥ "+reg.rate+" /kg";
-  $("rReg").textContent="¥ "+fmt(regFee);
   $("rDemRate").textContent="¥ "+demRate+" /kg";
   $("rDem").textContent="¥ "+fmt(demFee);
   $("rCny").textContent="¥ "+fmt(total);
   $("rUsd").textContent="≈ $ "+fmt(usd);
 }
 function resetOut(){
-  ["rBase","rFuel","rMag","rReg","rDem","rCny","rUsd"].forEach(id=>$(id).textContent="—");
-  $("rRegion").textContent="—"; $("rRegRate").textContent="—"; $("rDemRate").textContent="—";
+  ["rBase","rFuel","rMag","rDem","rCny","rUsd"].forEach(id=>$(id).textContent="—");
+  $("rRegion").textContent="—"; $("rDemRate").textContent="—";
 }
 [weightEl,fuelEl,magEl,rateEl,serviceEl].forEach(el=>el.addEventListener("input",compute));
 compute();
