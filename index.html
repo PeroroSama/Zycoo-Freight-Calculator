@@ -77,6 +77,18 @@
   <h1>国际运费计算器</h1>
   <div class="sub">输入重量并选择国家/地区，自动按分区与附加费规则核算运费（人民币 / 美元）。</div>
 
+
+  <div class="card" style="margin-bottom:14px">
+    <h2 style="font-size:15px;margin:0 0 4px">产品体积重计算</h2>
+    <div class="muted" style="margin-bottom:12px">选择产品并填写数量，自动计算计费重；合计大于 0 时自动填入下方“货物重量”并重算运费，也可随时手动修改重量。</div>
+    <div class="prod-head"><span class="h-prod">产品（可搜索下拉）</span><span class="h-qty">数量</span><span class="h-sub">小计</span><span class="h-del"></span></div>
+    <div id="prodRows"></div>
+    <div class="prod-empty" id="prodEmpty">暂无产品，点击“添加产品”开始计算。</div>
+    <div style="margin-top:10px"><button type="button" class="btn btn-add" id="addProdBtn">+ 添加产品</button></div>
+    <div class="prod-total"><span>总计费重</span><span><b id="prodTotal">0</b> kg</span></div>
+    <div class="muted" id="prodHint" style="margin-top:8px"></div>
+  </div>
+
   <div class="grid">
     <div class="card">
       <div class="row2">
@@ -135,16 +147,6 @@
     </div>
   </div>
 
-  <div class="card" style="margin-top:14px">
-    <h2 style="font-size:15px;margin:0 0 4px">产品体积重计算</h2>
-    <div class="muted" style="margin-bottom:12px">选择产品并填写数量，自动计算计费重；合计大于 0 时自动填入上方“货物重量”并重算运费，也可随时手动修改重量。</div>
-    <div class="prod-head"><span class="h-prod">产品（可搜索下拉）</span><span class="h-qty">数量</span><span class="h-sub">小计</span><span class="h-del"></span></div>
-    <div id="prodRows"></div>
-    <div class="prod-empty" id="prodEmpty">暂无产品，点击“添加产品”开始计算。</div>
-    <div style="margin-top:10px"><button type="button" class="btn btn-add" id="addProdBtn">+ 添加产品</button></div>
-    <div class="prod-total"><span>总计费重</span><span><b id="prodTotal">0</b> kg</span></div>
-    <div class="muted" id="prodHint" style="margin-top:8px"></div>
-  </div>
 
   <details>
     <summary>计费规则与说明</summary>
@@ -7455,15 +7457,11 @@ const PRODUCT_RAW = [
   ["4GSM",0.5,null,null],
   ["2GSM",0.5,null,null],
   ["1GSM",0.5,null,null],
-  ["U20主机",1,10,9.5],
-  ["U20 V2主机",1,10,9.5],
+  ["U20,U20 V2主机",1,10,9.5],
   ["PX4",1,10,11],
-  ["U50主机",2.5,6,14],
-  ["U50 V2主机",2.5,6,14],
-  ["U100主机",5.5,3,13],
-  ["U100 V2主机",5.5,3,13],
-  ["U60主机",4.5,3,13],
-  ["U60V2主机",4.5,3,13],
+  ["U50,U50 V2主机",2.5,6,14],
+  ["U100,U100 V2主机",5.5,3,13],
+  ["U60,U60V2主机",4.5,3,13],
   ["U80主机",5.5,3,11.5],
   ["S10+",5.5,2,12],
   ["S30",5.5,2,12],
@@ -7575,7 +7573,7 @@ function recalcProducts(){
   if(total>0){
     weightEl.value=fmtNum(total);
     compute();
-    prodHintEl.textContent="已将总计费重 "+fmtNum(total)+" kg 自动填入上方“货物重量”并重算；手动修改重量仍可正常计算。";
+    prodHintEl.textContent="已将总计费重 "+fmtNum(total)+" kg 自动填入下方“货物重量”并重算；手动修改重量仍可正常计算。";
   } else {
     prodHintEl.textContent="";
   }
