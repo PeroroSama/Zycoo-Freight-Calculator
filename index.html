@@ -51,6 +51,25 @@
   .warn{color:var(--warn)}
   .err{color:var(--danger);font-size:13px;margin-top:8px}
   .muted{color:var(--muted);font-size:12px}
+  .prod-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  .prod-row .ac{flex:1;min-width:0}
+  .prod-row input[type=number].prod-qty{width:92px;flex:none}
+  .prod-row .prod-sub{width:106px;flex:none;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);white-space:nowrap}
+  .prod-row .prod-sub b{color:var(--ink);font-weight:600}
+  .prod-head{display:flex;gap:8px;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:6px}
+  .prod-head .h-prod{flex:1}
+  .prod-head .h-qty{width:92px;flex:none}
+  .prod-head .h-sub{width:106px;flex:none;text-align:right}
+  .prod-head .h-del{width:44px;flex:none}
+  .prod-total{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--brand-soft);display:flex;justify-content:space-between;align-items:center;font-size:14px}
+  .prod-total b{font-size:20px;font-variant-numeric:tabular-nums}
+  .prod-empty{font-size:13px;color:var(--muted);padding:4px 0}
+  .btn{padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font-size:13px;cursor:pointer}
+  .btn:hover{border-color:var(--brand);color:var(--brand)}
+  .btn-add{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn-add:hover{color:#fff;filter:brightness(.95)}
+  .btn-del{flex:none;width:44px;padding:8px 0;color:var(--muted)}
+  .btn-del:hover{color:var(--danger);border-color:var(--danger)}
 </style>
 </head>
 <body>
@@ -116,9 +135,21 @@
     </div>
   </div>
 
+  <div class="card" style="margin-top:14px">
+    <h2 style="font-size:15px;margin:0 0 4px">产品体积重计算</h2>
+    <div class="muted" style="margin-bottom:12px">选择产品并填写数量，自动计算计费重；合计大于 0 时自动填入上方“货物重量”并重算运费，也可随时手动修改重量。</div>
+    <div class="prod-head"><span class="h-prod">产品（可搜索下拉）</span><span class="h-qty">数量</span><span class="h-sub">小计</span><span class="h-del"></span></div>
+    <div id="prodRows"></div>
+    <div class="prod-empty" id="prodEmpty">暂无产品，点击“添加产品”开始计算。</div>
+    <div style="margin-top:10px"><button type="button" class="btn btn-add" id="addProdBtn">+ 添加产品</button></div>
+    <div class="prod-total"><span>总计费重</span><span><b id="prodTotal">0</b> kg</span></div>
+    <div class="muted" id="prodHint" style="margin-top:8px"></div>
+  </div>
+
   <details>
     <summary>计费规则与说明</summary>
     <ul>
+      <li><b>产品体积重（计费重）：</b>每行计费重 = floor(数量 ÷ 每箱数量F) × 整箱计费重G + (数量 mod F) × 单个计费重D；只有 D 的产品按 数量 × D；D 缺失但有 F/G 的产品，不满一箱也按整箱 G 计（向上取整箱数）；D/F/G 全缺失的产品不列入下拉。各行求和后自动填入货物重量。</li>
       <li><b>计费重量规整：</b>按 0.5kg 向上取整。例：3.1kg→3.5kg；3.6kg→4.0kg。</li>
       <li><b>基础公斤运费（FedEx 2026 价目，IPE/IP/IE 三套包裹价）：</b>0.5–20.5kg 按“整票总价”查表；≥21kg 按对应重量区间的“每公斤单价 × 计费重量”计算。</li>
       <li><b>燃油附加费：</b>基础公斤运费 × 燃油附加费率（默认 0.385）。</li>
@@ -7349,6 +7380,199 @@ function resetOut(){
 }
 [weightEl,fuelEl,magEl,rateEl,serviceEl].forEach(el=>el.addEventListener("input",compute));
 compute();
+
+/* ---------- 产品体积重（计费重）计算 ---------- */
+// [名称, D单个计费重, F每箱数量, G整箱计费重]，缺失用 null
+const PRODUCT_RAW = [
+  ["IAS-L100",4.5,3,13],
+  ["T100",1,10,10],
+  ["T100-A4",1,10,11],
+  ["T200",3,3,10],
+  ["T600",4,3,12.5],
+  ["G108",3.5,3,11],
+  ["G116",3.5,3,11],
+  ["G216",3.5,3,11],
+  ["G232",3.5,3,11],
+  ["G401",3,3,10],
+  ["SD260",3.5,3,11.5],
+  ["SH10",5,4,20.5],
+  ["SH30",5,6,32.5],
+  ["SH30（新）",9.5,4,33.5],
+  ["SW15",4,4,19],
+  ["SC10",3,4,11],
+  ["SC15",6,4,27.5],
+  ["SL30",3.5,4,13.5],
+  ["SL50",6,4,26],
+  ["SQ10-C/V",4,4,16],
+  ["SQ10-B",5,2,9.5],
+  ["SQ10-T",5,2,9.5],
+  ["TC10",2,8,14.5],
+  ["EC15/EC15D",4.5,4,14],
+  ["EW15/EW15D",3.5,6,15.5],
+  ["EL30",null,4,13],
+  ["EL60",null,4,17],
+  ["EH15",6.5,4,21],
+  ["EH30",9,4,29.5],
+  ["EH60",12,4,52.5],
+  ["EC06D",1,20,17],
+  ["IPS-M1-D2W",8,2,14],
+  ["IPS-M1-BW",10.5,2,10.5],
+  ["IPS-M1-D1W",10.5,2,10.5],
+  ["IPS-C1/APS-C1",6,4,17.5],
+  ["IPS-W1/APS-W1/IPS-W1-R1",6,4,17],
+  ["IPS-H1/APS-H1",6.5,4,21.5],
+  ["IV03",1,10,7.5],
+  ["IA03",1,10,7.5],
+  ["Ei-V05/A05/W05（不上后盖）",1,10,8],
+  ["Ei的后盖SMB",1,null,null],
+  ["Vi对讲",1,10,7],
+  ["Vi后盖EA-MB2",1,10,7.5],
+  ["VC-Z01/PB-S11",1,10,7],
+  ["EA-MB1",1,10,7],
+  ["X10",1,12,7.5],
+  ["M100",2,3,9],
+  ["EX16S",2.5,6,15.5],
+  ["CooFone-H2P",1,10,11],
+  ["CooFone-H4P",1,10,11],
+  ["CooFone-K2P",1,10,9.5],
+  ["CooFone-K4P",1,10,10],
+  ["H81P",1.5,10,11.5],
+  ["H81",1.5,10,11.5],
+  ["H83",1.5,10,11.5],
+  ["BM11",0.5,null,null],
+  ["1PRI/4FXS/4FXO/2FXOS/4BRI",0.5,null,null],
+  ["4GSM",0.5,null,null],
+  ["2GSM",0.5,null,null],
+  ["1GSM",0.5,null,null],
+  ["U20/U20 V2主机",1,10,9.5],
+  ["PX4",1,10,11],
+  ["U50/U50 V2主机",2.5,6,14],
+  ["U100/U100 V2主机",5.5,3,13],
+  ["U60/U60V2主机",4.5,3,13],
+  ["U80主机",5.5,3,11.5],
+  ["S10+",5.5,2,12],
+  ["S30",5.5,2,12],
+  ["S10",1,10,9.6],
+  ["X30",1,12,7.65],
+  ["MX500",5.5,2,12]
+];
+// D/F/G 全缺失或 D 缺失且 F/G 不完整的产品不列入下拉
+const PRODUCTS = PRODUCT_RAW
+  .map(r=>({name:r[0], d:r[1], f:r[2], g:r[3]}))
+  .filter(p=>p.d!=null || (p.f>0 && p.g!=null));
+
+// 单个产品计费重：
+// 有 F/G：有 D 按 floor(q/F)*G + (q mod F)*D；无 D 按 ceil(q/F)*G
+// 只有 D：q*D
+function productBillWeight(p, qty){
+  const q=Math.floor(qty);
+  if(!p || !(q>0)) return 0;
+  if(p.f>0 && p.g!=null){
+    if(p.d!=null){
+      return Math.floor(q/p.f)*p.g + (q%p.f)*p.d;
+    }
+    return Math.ceil(q/p.f)*p.g;
+  }
+  return p.d!=null ? q*p.d : 0;
+}
+
+const prodRowsEl=$("prodRows"), prodEmpty=$("prodEmpty"), prodTotalEl=$("prodTotal"), prodHintEl=$("prodHint");
+let prodRowSeq=0;
+
+function round3(n){ return Math.round(n*1000)/1000; }
+function fmtNum(n){ return String(round3(n)); }
+function escHtml(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function prodLabel(p){
+  const parts=[];
+  if(p.d!=null) parts.push("D "+p.d);
+  if(p.f!=null) parts.push("F "+p.f);
+  if(p.g!=null) parts.push("G "+p.g);
+  return parts.join(" · ");
+}
+
+function addProdRow(){
+  const row=document.createElement("div");
+  row.className="prod-row";
+  row.innerHTML=`<div class="ac">
+      <input type="text" class="prod-name" placeholder="搜索并选择产品" autocomplete="off">
+      <div class="dd pdd"></div>
+    </div>
+    <input type="number" class="prod-qty" min="0" step="1" placeholder="数量">
+    <span class="prod-sub">—</span>
+    <button type="button" class="btn btn-del" title="删除该行">删除</button>`;
+  prodRowsEl.appendChild(row);
+  const nameEl=row.querySelector(".prod-name"), ddEl=row.querySelector(".pdd"), qtyEl=row.querySelector(".prod-qty");
+  let matches=[], act=-1;
+  function mark(opts,idx){
+    opts.forEach((o,i)=>o.classList.toggle("active",i===idx));
+    if(opts[idx]) opts[idx].scrollIntoView({block:"nearest"});
+  }
+  function show(){
+    const q=nameEl.value.trim().toLowerCase();
+    matches=PRODUCTS.filter(p=>p.name.toLowerCase().includes(q)).slice(0,80);
+    if(matches.length===0){
+      ddEl.innerHTML='<div class="opt" style="color:var(--muted)">无匹配</div>';
+    } else {
+      ddEl.innerHTML=matches.map((p,i)=>`<div class="opt" data-i="${i}">${escHtml(p.name)}<span class="zn">${escHtml(prodLabel(p))}</span></div>`).join("");
+    }
+    act=-1;
+    ddEl.querySelectorAll(".opt[data-i]").forEach(el=>{
+      el.addEventListener("click",()=>choose(matches[+el.dataset.i]));
+    });
+    ddEl.classList.add("show");
+  }
+  function choose(p){
+    if(!p) return;
+    nameEl.value=p.name;
+    ddEl.classList.remove("show");
+    recalcProducts();
+  }
+  nameEl.addEventListener("focus",show);
+  nameEl.addEventListener("input",()=>{ show(); recalcProducts(); });
+  nameEl.addEventListener("keydown",e=>{
+    const opts=[...ddEl.querySelectorAll(".opt[data-i]")];
+    if(e.key==="ArrowDown"){ e.preventDefault(); act=Math.min(act+1,opts.length-1); mark(opts,act); }
+    else if(e.key==="ArrowUp"){ e.preventDefault(); act=Math.max(act-1,0); mark(opts,act); }
+    else if(e.key==="Enter"){ if(act>=0 && matches[act]){ e.preventDefault(); choose(matches[act]); } }
+    else if(e.key==="Escape"){ ddEl.classList.remove("show"); }
+  });
+  qtyEl.addEventListener("input",recalcProducts);
+  row.querySelector(".btn-del").addEventListener("click",()=>{ row.remove(); recalcProducts(); });
+  recalcProducts();
+  nameEl.focus();
+}
+
+function recalcProducts(){
+  let total=0;
+  const rows=[...prodRowsEl.querySelectorAll(".prod-row")];
+  rows.forEach(row=>{
+    const nameEl=row.querySelector(".prod-name"), qtyEl=row.querySelector(".prod-qty"), subEl=row.querySelector(".prod-sub");
+    const p=PRODUCTS.find(x=>x.name===nameEl.value);
+    const q=parseFloat(qtyEl.value);
+    if(!p || !(Math.floor(q)>0)){ subEl.textContent="—"; return; }
+    const w=round3(productBillWeight(p,q));
+    subEl.innerHTML="<b>"+fmtNum(w)+"</b> kg";
+    total+=w;
+  });
+  total=round3(total);
+  prodTotalEl.textContent=fmtNum(total);
+  prodEmpty.style.display=rows.length?"none":"block";
+  if(total>0){
+    weightEl.value=fmtNum(total);
+    compute();
+    prodHintEl.textContent="已将总计费重 "+fmtNum(total)+" kg 自动填入上方“货物重量”并重算；手动修改重量仍可正常计算。";
+  } else {
+    prodHintEl.textContent="";
+  }
+}
+
+$("addProdBtn").addEventListener("click",addProdRow);
+document.addEventListener("click",e=>{
+  if(!e.target.closest(".prod-row .ac")){
+    document.querySelectorAll(".pdd.show").forEach(x=>x.classList.remove("show"));
+  }
+});
+addProdRow();
 </script>
 </body>
 </html>
